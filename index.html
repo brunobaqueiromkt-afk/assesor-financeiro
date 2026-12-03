@@ -48,6 +48,7 @@ nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-b
 .err{color:var(--warn);font-weight:700;font-size:13px;margin:10px 0;white-space:pre-wrap}
 .loading{text-align:center;color:var(--tx2);padding:60px 0;font-weight:700}
 .hide{display:none!important}
+.nw summary{grid-template-columns:42px 1fr auto}.nb{padding:2px 0 10px 54px;font-size:13px}.nb p{margin:0 0 8px}.nb .imp{color:var(--tx)}.nb a{color:var(--p);font-weight:700;word-break:break-word;text-decoration:none;display:inline-block;padding:3px 0}
 .up{color:var(--good)}.dn{color:var(--bad)}.rt{text-align:right}.rt small{display:block;font-size:12px;font-weight:700}.gh{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tx2);margin:12px 0 2px}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:11px 18px;border-radius:16px;font-weight:700;font-size:13px;z-index:20;max-width:88%;text-align:center}
 .nx{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}.nx span{color:var(--tx2);font-weight:600}.nx b{text-align:right;font-weight:800}.nx .tot{border-top:1px solid var(--grid);margin-top:4px;padding-top:6px}
@@ -131,7 +132,7 @@ function showGate(msg,isErr,step){
 }
 
 async function fetchSheet(){
-  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:H500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:N30"];
+  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:H500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:N30","Newsletter!A2:H300"];
   const url="https://sheets.googleapis.com/v4/spreadsheets/"+sheetId()+"/values:batchGet?majorDimension=ROWS&"+ranges.map(r=>"ranges="+encodeURIComponent(r)).join("&");
   const r=await fetch(url,{headers:{Authorization:"Bearer "+token}});
   if(r.status===401){token=null;exp=0;try{sessionStorage.removeItem(K_TOK)}catch(e){}const e=new Error("auth");e.code=401;throw e}
@@ -141,7 +142,7 @@ async function fetchSheet(){
 
 /* ===== Cálculo ===== */
 function build(raw){
-  const [pos,pol,alo,tx,pm,evo,atv]=raw;
+  const [pos,pol,alo,tx,pm,evo,atv,nws]=raw;
   const byDate={};
   pos.forEach(r=>{const d=dt(r[0]);if(!d||!r[5])return;const k=dkey(d);(byDate[k]=byDate[k]||{d,rows:[]}).rows.push({f:FK[norm(r[1])]||"rf",ativo:r[2]||"",inst:r[3]||"",qtd:num(r[4]),val:num(r[5]),ir:num(r[6]),iof:num(r[7])})});
   const dates=Object.keys(byDate).map(Number).sort((a,b)=>a-b);
@@ -174,7 +175,9 @@ function build(raw){
   const aportes={};evo.forEach(r=>{const d=dt(r[0]);if(d&&r[3]!==undefined&&String(r[3]).trim()!=="")aportes[dkey(d)]=num(r[3])});
   const totDate=dates.map(k=>({k,d:byDate[k].d,tot:byDate[k].rows.reduce((s,r)=>s+r.val,0)}));
   const ativos=(atv||[]).filter(r=>r[0]).map(r=>{const val=num(r[8]),ap=(r[4]!==undefined&&String(r[4]).trim()!=="")?num(r[4]):null;return {nome:r[0],f:FK[norm(r[1])]||"rf",tk:r[2]||"",qtd:num(r[3]),ap,pm:ap&&num(r[3])?ap/num(r[3]):null,cot:(r[6]!==undefined&&String(r[6]).trim()!=="")?num(r[6]):null,val,res:ap===null?null:val-ap,base:(r[11]!==undefined&&String(r[11]).trim()!=="")?num(r[11]):null}});
-  return {ativos,cur,T,R,liqEst,P,apto,imv,liqRf,lastDate:last.d,rows:last.rows,t,by,tot,fat,parc,fut,dmin,dmax,days,sched,aportes,totDate};
+  const nl=(nws||[]).map(r=>({d:dt(r[0]),o:num(r[1]),t:r[2]||"",res:r[3]||"",imp:r[4]||"",tk:r[5]||"",fo:r[6]||""})).filter(x=>x.d&&x.t);
+  let news=[],newsDate=null;if(nl.length){newsDate=new Date(Math.max(...nl.map(x=>x.d.getTime())));news=nl.filter(x=>x.d.getTime()===newsDate.getTime()).sort((a,b)=>a.o-b.o)}
+  return {news,newsDate,ativos,cur,T,R,liqEst,P,apto,imv,liqRf,lastDate:last.d,rows:last.rows,t,by,tot,fat,parc,fut,dmin,dmax,days,sched,aportes,totDate};
 }
 
 function alerts(D){
@@ -209,6 +212,11 @@ const alCard=a=>{const ic={warn:"⚠️",good:"✅",info:"💡",ask:"❓"}[a.kin
 const ring=(p,sz=86)=>'<svg viewBox="0 0 36 36" width="'+sz+'" height="'+sz+'"><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--grid)" stroke-width="3.6"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--p)" stroke-width="3.6" stroke-dasharray="'+Math.min(100,p).toFixed(1)+' 100" stroke-linecap="round" transform="rotate(-90 18 18)"/><text x="18" y="20.6" text-anchor="middle" font-size="7.5" fill="var(--tx)" font-weight="800">'+Math.round(p)+'%</text></svg>';
 
 /* ===== Telas ===== */
+function refs(fo){return String(fo).split("|").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/https?:\/\/\S+/);if(!m)return'<div class="mut">'+esc(x)+'</div>';const url=m[0].replace(/[).,;]+$/,""),label=x.replace(m[0],"").replace(/[\s–-]+$/,"").trim()||url;return'<div><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' ↗</a></div>'}).join("")}
+function newsCard(D){
+  if(!D.news.length)return'<h2>Newsletter</h2><div class="card"><div class="mut">Ainda não há edição na planilha. A tarefa diária grava na aba Newsletter por volta das 6h35.</div></div>';
+  const hoje=dkey(new Date())===dkey(D.newsDate);
+  return '<h2>Newsletter <span class="mut" style="font-weight:600">'+(hoje?"de hoje":"edição de "+dfmt(D.newsDate))+'</span></h2><div class="card">'+D.news.map(n=>'<details class="nw"><summary><i class="ti">📰</i><span class="nm">'+esc(n.t)+'<small>'+esc(n.tk)+'</small></span><span class="mut">▾</span></summary><div class="nb"><p>'+esc(n.res)+'</p><p class="imp"><b>Por que importa:</b> '+esc(n.imp)+'</p><div class="refs"><div class="gh" style="margin-top:6px">Referências</div>'+refs(n.fo)+'</div></div></details>').join("")+'<div class="note" style="margin:8px 0 0">Resumo automático com fontes. Contexto, não recomendação de compra ou venda.</div></div>'}
 function nextCard(D){const A=D.P.aporte,r=reb(D,A,false),T0=KEYS.reduce((s,k)=>s+D.cur[k],0)+A;
   const rows=KEYS.filter(k=>r[k]>.5).sort((a,b)=>r[b]-r[a]).map(k=>'<span>'+NMS[k]+'</span><b>'+br(r[k])+'</b>').join("");
   return '<h2>Próximo aporte <a data-go="2">Simular</a></h2><div class="card"><div class="mut">Aporte planejado de '+br(A)+', rebalanceando pelo alvo (sem FIIs, gatilho de imóveis ativo)</div><div class="nx" style="margin-top:8px">'+rows+'</div><div class="mut" style="margin-top:8px">Sugestão de estudo contra a política, não ordem de compra.</div></div>'}
@@ -251,7 +259,7 @@ function render(D){
   const herT=T+HERANCA;
   const P0='<section class="on" id="p0"><div class="bal"><small>Patrimônio financeiro · '+dfmt(D.lastDate)+'</small><h1>'+br(T)+'</h1><span class="chip">'+br(D.liqEst)+' líquido estimado</span><div class="two"><div><span>Fatura '+(D.dmin?dshort(D.dmin)+' a '+dshort(D.dmax):"")+'</span><b>'+br(D.fat)+'</b></div><div><span>Em parcelas</span><b>'+br(D.parc)+'</b></div></div></div>'
    +'<div class="qa"><button data-go="1"><i>💳</i>Gastos</button><button data-go="2"><i>📈</i>Investir</button><button data-go="3"><i>🔔</i>Avisos</button><button id="q-upd"><i>☁️</i>Atualizar</button></div>'
-   +'<h2>Atenção agora <a data-go="3">Ver todos</a></h2>'+AL.slice(0,2).map(alCard).join("")+nextCard(D)+'<h2>Últimas compras <a data-go="1">Ver gastos</a></h2><div class="card">'+recent+'</div></section>';
+   +newsCard(D)+'<h2>Atenção agora <a data-go="3">Ver todos</a></h2>'+AL.slice(0,2).map(alCard).join("")+nextCard(D)+'<h2>Últimas compras <a data-go="1">Ver gastos</a></h2><div class="card">'+recent+'</div></section>';
   const P1='<section id="p1"><div class="seg"><button class="on" data-sub="s0">Categorias</button><button data-sub="s1">Parcelas</button></div><div class="sub2 on" id="s0"><div class="card"><div class="mut">Gasto no período</div><div class="big">'+br(D.fat)+'</div><div class="mut">Toque numa categoria para ver as compras</div></div><div class="card">'+catlist+'</div></div><div class="sub2" id="s1"><div class="card"><div class="mut">Ainda a pagar em parcelas</div><div class="big">'+br(D.fut)+'</div><div class="mut">Já contratado, sem contar novas compras</div></div><div class="card"><div class="mut" style="margin-bottom:8px">Parcelas por fatura</div><div class="cols">'+cols+'</div></div></div></section>';
   const P2='<section id="p2"><div class="card"><div class="ringrow">'+ring(rp*100)+'<div><div class="mut">Ativos de risco hoje</div><div class="big" style="font-size:24px">'+br(R)+'</div><div class="mut">alvo '+pf(P.risk)+' · teto '+pf(P.teto,0)+'</div></div></div><div class="meter"><u style="width:'+Math.min(100,rp*100).toFixed(1)+'%"></u><span class="mk" style="left:'+(P.risk*100).toFixed(1)+'%"><em>alvo</em></span><span class="mk" style="left:'+(P.teto*100).toFixed(1)+'%"><em>teto</em></span></div></div>'
    +'<h2>Onde você está × sua política</h2><div class="mut" style="margin:-6px 2px 10px">Carteira financeira de '+br(T)+' · posição de '+dfmt(D.lastDate)+'</div>'+KEYS.map(frow).join("")
