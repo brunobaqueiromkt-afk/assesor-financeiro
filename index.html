@@ -48,11 +48,13 @@ nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-b
 .err{color:var(--warn);font-weight:700;font-size:13px;margin:10px 0;white-space:pre-wrap}
 .loading{text-align:center;color:var(--tx2);padding:60px 0;font-weight:700}
 .hide{display:none!important}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:11px 18px;border-radius:16px;font-weight:700;font-size:13px;z-index:20;max-width:88%;text-align:center}
+.nx{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}.nx span{color:var(--tx2);font-weight:600}.nx b{text-align:right;font-weight:800}.nx .tot{border-top:1px solid var(--grid);margin-top:4px;padding-top:6px}
 </style></head><body>
 
 <div id="gate" class="gate hide"></div>
 <div id="app" class="wrap hide">
-  <div class="top"><div class="av">B</div><div><small>Olá, Bruno</small><b>Meu assessor</b></div><div class="sp"></div><button class="rf" id="refresh" aria-label="Atualizar">⟳</button></div>
+  <div class="top"><div class="av">B</div><div><small>Olá, Bruno</small><b>Meu assessor</b><small id="asof"></small></div><div class="sp"></div><button class="rf" id="refresh" aria-label="Atualizar">⟳</button></div>
   <div id="pages" class="pages"></div>
 </div>
 <nav id="nav" class="hide">
@@ -205,6 +207,15 @@ const alCard=a=>{const ic={warn:"⚠️",good:"✅",info:"💡",ask:"❓"}[a.kin
 const ring=(p,sz=86)=>'<svg viewBox="0 0 36 36" width="'+sz+'" height="'+sz+'"><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--grid)" stroke-width="3.6"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--p)" stroke-width="3.6" stroke-dasharray="'+Math.min(100,p).toFixed(1)+' 100" stroke-linecap="round" transform="rotate(-90 18 18)"/><text x="18" y="20.6" text-anchor="middle" font-size="7.5" fill="var(--tx)" font-weight="800">'+Math.round(p)+'%</text></svg>';
 
 /* ===== Telas ===== */
+function nextCard(D){const A=D.P.aporte,r=reb(D,A,false),T0=KEYS.reduce((s,k)=>s+D.cur[k],0)+A;
+  const rows=KEYS.filter(k=>r[k]>.5).sort((a,b)=>r[b]-r[a]).map(k=>'<span>'+NMS[k]+'</span><b>'+br(r[k])+'</b>').join("");
+  return '<h2>Próximo aporte <a data-go="2">Simular</a></h2><div class="card"><div class="mut">Aporte planejado de '+br(A)+', rebalanceando pelo alvo (sem FIIs, gatilho de imóveis ativo)</div><div class="nx" style="margin-top:8px">'+rows+'</div><div class="mut" style="margin-top:8px">Sugestão de estudo contra a política, não ordem de compra.</div></div>'}
+function openClaude(){
+  const id=sheetId(),txt="Quero atualizar meu assessor. Vou subir os arquivos novos (fatura do Nubank em CSV e/ou extrato de custódia em PDF). Atualize a planilha Base de dados financeira"+(id?" (https://docs.google.com/spreadsheets/d/"+id+"/edit)":"")+" e me diga o que mudou.";
+  let ok=false;try{navigator.clipboard.writeText(txt).then(()=>{},()=>{});ok=true}catch(e){}
+  toast(ok?"Texto copiado. Cole no chat do projeto e suba os arquivos.":"Abrindo o Claude…");
+  setTimeout(()=>{window.open("https://claude.ai/project/01a102ce-c153-72fc-9a0d-fd21bb7d951a","_blank")},900)}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
 function render(D){
   const AL=alerts(D),{cur,T,R,P}=D;
   const order=Object.entries(D.tot).sort((a,b)=>b[1]-a[1]),mx=order.length?order[0][1]:1;
@@ -223,8 +234,8 @@ function render(D){
     return '<tr><td>'+dfmt(x.d)+'</td><td>'+br(x.tot)+'</td><td>'+(v===null?"–":(v>=0?"+":"−")+br(Math.abs(v)))+'</td><td>'+(ap===undefined?"–":br(ap))+'</td><td>'+(rend===null?"–":(rend>=0?"+":"−")+br(Math.abs(rend)))+'</td></tr>'}).join("");
   const herT=T+HERANCA;
   const P0='<section class="on" id="p0"><div class="bal"><small>Patrimônio financeiro · '+dfmt(D.lastDate)+'</small><h1>'+br(T)+'</h1><span class="chip">'+br(D.liqEst)+' líquido estimado</span><div class="two"><div><span>Fatura '+(D.dmin?dshort(D.dmin)+' a '+dshort(D.dmax):"")+'</span><b>'+br(D.fat)+'</b></div><div><span>Em parcelas</span><b>'+br(D.parc)+'</b></div></div></div>'
-   +'<div class="qa"><button data-go="1"><i>💳</i>Gastos</button><button data-go="2"><i>📈</i>Investir</button><button data-go="3"><i>🔔</i>Avisos</button><button data-go="3"><i>❓</i>Pendências</button></div>'
-   +'<h2>Atenção agora <a data-go="3">Ver todos</a></h2>'+AL.slice(0,2).map(alCard).join("")+'<h2>Últimas compras <a data-go="1">Ver gastos</a></h2><div class="card">'+recent+'</div></section>';
+   +'<div class="qa"><button data-go="1"><i>💳</i>Gastos</button><button data-go="2"><i>📈</i>Investir</button><button data-go="3"><i>🔔</i>Avisos</button><button id="q-upd"><i>☁️</i>Atualizar</button></div>'
+   +'<h2>Atenção agora <a data-go="3">Ver todos</a></h2>'+AL.slice(0,2).map(alCard).join("")+nextCard(D)+'<h2>Últimas compras <a data-go="1">Ver gastos</a></h2><div class="card">'+recent+'</div></section>';
   const P1='<section id="p1"><div class="seg"><button class="on" data-sub="s0">Categorias</button><button data-sub="s1">Parcelas</button></div><div class="sub2 on" id="s0"><div class="card"><div class="mut">Gasto no período</div><div class="big">'+br(D.fat)+'</div><div class="mut">Toque numa categoria para ver as compras</div></div><div class="card">'+catlist+'</div></div><div class="sub2" id="s1"><div class="card"><div class="mut">Ainda a pagar em parcelas</div><div class="big">'+br(D.fut)+'</div><div class="mut">Já contratado, sem contar novas compras</div></div><div class="card"><div class="mut" style="margin-bottom:8px">Parcelas por fatura</div><div class="cols">'+cols+'</div></div></div></section>';
   const P2='<section id="p2"><div class="card"><div class="ringrow">'+ring(rp*100)+'<div><div class="mut">Ativos de risco hoje</div><div class="big" style="font-size:24px">'+br(R)+'</div><div class="mut">alvo '+pf(P.risk)+' · teto '+pf(P.teto,0)+'</div></div></div><div class="meter"><u style="width:'+Math.min(100,rp*100).toFixed(1)+'%"></u><span class="mk" style="left:'+(P.risk*100).toFixed(1)+'%"><em>alvo</em></span><span class="mk" style="left:'+(P.teto*100).toFixed(1)+'%"><em>teto</em></span></div></div>'
    +'<h2>Onde você está × sua política</h2><div class="mut" style="margin:-6px 2px 10px">Carteira financeira de '+br(T)+' · posição de '+dfmt(D.lastDate)+'</div>'+KEYS.map(frow).join("")
@@ -232,9 +243,9 @@ function render(D){
    +'<h2>Simulador de aporte</h2><div class="card"><div class="mut">Quanto você vai aportar?</div><div class="big" id="av"></div><input type="range" id="ar" min="0" max="30000" step="500" value="'+Math.round(P.aporte/500)*500+'" style="width:100%;accent-color:var(--p)"><label class="tg"><input type="checkbox" id="af"> Incluir FIIs (exige revisão do gatilho de imóveis)</label><div class="sim"><div class="sh"></div><div class="sh">Rebalancear pelo alvo</div><div class="sh">Padrão da política</div><div id="sr" style="display:contents"></div></div><div class="mut" id="sx" style="margin-top:8px"></div></div>'
    +'<div class="card"><div class="mut">Se a herança entrar (~'+br(HERANCA)+', estimativa não confirmada)</div><p style="margin:6px 0 0;font-weight:700">Os percentuais da política passam a valer sobre ≈ '+br(herT)+': '+KEYS.filter(k=>P.tg[k]!==undefined).map(k=>NMS[k].toLowerCase()+" ≈ "+br(P.tg[k]*herT)).join(", ")+'.</p></div>'
    +'<div class="note">Acompanhamento contra a sua política, não recomendação de investimento. Nenhuma operação é feita por mim; a decisão é sua.</div></section>';
-  const P3='<section id="p3"><h2 style="margin-top:6px">Seu assistente</h2>'+AL.map(alCard).join("")+'<h2>Conta</h2><div class="card"><button class="btn sec" id="b-ref">Atualizar dados</button><button class="btn sec" id="b-sheet">Trocar planilha</button><button class="btn sec" id="b-out">Sair</button></div></section>';
+  const P3='<section id="p3"><h2 style="margin-top:6px">Seu assistente</h2>'+AL.map(alCard).join("")+'<h2>Conta</h2><div class="card"><button class="btn" id="b-upd">☁️ Atualizar no Claude</button><button class="btn sec" id="b-ref">Recarregar da planilha</button><button class="btn sec" id="b-sheet">Trocar planilha</button><button class="btn sec" id="b-out">Sair</button></div></section>';
   $("#pages").innerHTML=P0+P1+P2+P3;
-  $("#dot").textContent=AL.filter(a=>a.kind==="warn"||a.kind==="ask").length;
+  $("#asof").textContent="dados de "+dfmt(D.lastDate)+" · lidos às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});$("#dot").textContent=AL.filter(a=>a.kind==="warn"||a.kind==="ask").length;
   wire(D);
 }
 
@@ -243,7 +254,7 @@ function wire(D){
   const go=i=>{document.querySelectorAll(".pages>section,nav button").forEach(e=>e.classList.remove("on"));$("#p"+i).classList.add("on");$('nav button[data-go="'+i+'"]').classList.add("on");scrollTo(0,0)};
   document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
   document.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".seg button,.sub2").forEach(e=>e.classList.remove("on"));b.classList.add("on");$("#"+b.dataset.sub).classList.add("on")});
-  $("#b-ref").onclick=()=>boot();$("#b-out").onclick=signOut;$("#b-sheet").onclick=()=>showGate("",false,"sheet");
+  $("#b-ref").onclick=()=>boot();$("#b-upd").onclick=openClaude;$("#q-upd").onclick=openClaude;$("#b-out").onclick=signOut;$("#b-sheet").onclick=()=>showGate("",false,"sheet");
   const f=x=>br(x);
   const run=()=>{const A=+$("#ar").value,inc=$("#af").checked;$("#av").textContent=f(A);const r=reb(D,A,inc),p={};KEYS.forEach(k=>p[k]=A*POL_SPLIT[k]);const T=KEYS.reduce((s,k)=>s+D.cur[k],0)+A,risk=o=>["ac","intl","fii","cri"].reduce((s,k)=>s+D.cur[k]+o[k],0)/T*100;
     let h="";KEYS.forEach(k=>{h+='<div class="lbn">'+NMS[k]+'</div><div class="v">'+(r[k]>.5?f(r[k]):"–")+'</div><div class="v">'+(p[k]>.5?f(p[k]):"–")+'</div>'});
