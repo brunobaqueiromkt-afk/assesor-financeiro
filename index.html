@@ -131,7 +131,7 @@ function showGate(msg,isErr,step){
 }
 
 async function fetchSheet(){
-  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:H500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:K30"];
+  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:H500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:N30"];
   const url="https://sheets.googleapis.com/v4/spreadsheets/"+sheetId()+"/values:batchGet?majorDimension=ROWS&"+ranges.map(r=>"ranges="+encodeURIComponent(r)).join("&");
   const r=await fetch(url,{headers:{Authorization:"Bearer "+token}});
   if(r.status===401){token=null;exp=0;try{sessionStorage.removeItem(K_TOK)}catch(e){}const e=new Error("auth");e.code=401;throw e}
@@ -173,7 +173,7 @@ function build(raw){
   /* evolução */
   const aportes={};evo.forEach(r=>{const d=dt(r[0]);if(d&&r[3]!==undefined&&String(r[3]).trim()!=="")aportes[dkey(d)]=num(r[3])});
   const totDate=dates.map(k=>({k,d:byDate[k].d,tot:byDate[k].rows.reduce((s,r)=>s+r.val,0)}));
-  const ativos=(atv||[]).filter(r=>r[0]).map(r=>{const val=num(r[8]),ap=(r[4]!==undefined&&String(r[4]).trim()!=="")?num(r[4]):null;return {nome:r[0],f:FK[norm(r[1])]||"rf",tk:r[2]||"",qtd:num(r[3]),ap,pm:ap&&num(r[3])?ap/num(r[3]):null,cot:(r[6]!==undefined&&String(r[6]).trim()!=="")?num(r[6]):null,val,res:ap===null?null:val-ap}});
+  const ativos=(atv||[]).filter(r=>r[0]).map(r=>{const val=num(r[8]),ap=(r[4]!==undefined&&String(r[4]).trim()!=="")?num(r[4]):null;return {nome:r[0],f:FK[norm(r[1])]||"rf",tk:r[2]||"",qtd:num(r[3]),ap,pm:ap&&num(r[3])?ap/num(r[3]):null,cot:(r[6]!==undefined&&String(r[6]).trim()!=="")?num(r[6]):null,val,res:ap===null?null:val-ap,base:(r[11]!==undefined&&String(r[11]).trim()!=="")?num(r[11]):null}});
   return {ativos,cur,T,R,liqEst,P,apto,imv,liqRf,lastDate:last.d,rows:last.rows,t,by,tot,fat,parc,fut,dmin,dmax,days,sched,aportes,totDate};
 }
 
@@ -219,7 +219,8 @@ function ativosCard(D){
   D.ativos.forEach(a=>(groups[a.f]=groups[a.f]||[]).push(a));
   KEYS.filter(k=>groups[k]).forEach(k=>{h+='<div class="gh">'+NM[k]+'</div>';groups[k].forEach(a=>{
     const nm=esc(a.nome.split(" (")[0].replace(/^Caixinha /,"Caixinha ")),sub=a.tk?a.qtd+" un. · PM "+br(a.pm,2)+(a.cot!==null?" · cot. "+br(a.cot,2):""):"";
-    const ret=a.res===null?'<small style="color:var(--tx2)">informe o valor aplicado</small>':'<small class="'+(a.res>=0?"up":"dn")+'">'+sg(a.res)+" ("+pc(a.res,a.ap)+")</small>";
+    const mm=a.base!==null?a.val-a.base:null,mp=a.base?(mm>=0?"+":"−")+Math.abs(mm/a.base*100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%":"";
+    const ret=a.res===null?(mm!==null?'<small class="'+(mm>=0?"up":"dn")+'">no mês '+sg(mm)+" ("+mp+")</small>":'<small style="color:var(--tx2)">informe o valor aplicado</small>'):'<small class="'+(a.res>=0?"up":"dn")+'">'+sg(a.res)+" ("+pc(a.res,a.ap)+")</small>";
     if(a.ap!==null){tA+=a.ap;tV+=a.val}
     h+='<div class="tr"><i class="ti">'+(a.tk?"📈":"🏦")+'</i><span class="nm">'+nm+(sub?'<small>'+esc(sub)+'</small>':"")+'</span><div class="rt"><b>'+br(a.val,2)+'</b>'+ret+'</div></div>'})});
   const r=tV-tA;
