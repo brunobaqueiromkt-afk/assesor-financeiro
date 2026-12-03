@@ -213,8 +213,8 @@ function nextCard(D){const A=D.P.aporte,r=reb(D,A,false),T0=KEYS.reduce((s,k)=>s
 function openClaude(){
   const id=sheetId(),txt="Quero atualizar meu assessor. Vou subir os arquivos novos (fatura do Nubank em CSV e/ou extrato de custódia em PDF). Atualize a planilha Base de dados financeira"+(id?" (https://docs.google.com/spreadsheets/d/"+id+"/edit)":"")+" e me diga o que mudou.";
   let ok=false;try{navigator.clipboard.writeText(txt).then(()=>{},()=>{});ok=true}catch(e){}
-  toast(ok?"Texto copiado. Cole no chat do projeto e suba os arquivos.":"Abrindo o Claude…");
-  setTimeout(()=>{window.open("https://claude.ai/project/01a102ce-c153-72fc-9a0d-fd21bb7d951a","_blank")},900)}
+  toast(ok?"Texto copiado. Cole no chat e suba os arquivos.":"Abrindo o Claude…");
+  setTimeout(()=>{window.open("https://claude.ai/code/session_0189FFxQTmm4yxjCDqoWVGCy","_blank")},900)}
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
 function render(D){
   const AL=alerts(D),{cur,T,R,P}=D;
