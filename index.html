@@ -134,7 +134,7 @@ function showGate(msg,isErr,step){
 }
 
 async function fetchSheet(){
-  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:H500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:N30","Newsletter!A2:H300","Ajustes!A2:E1000"];
+  const ranges=["Posicoes!A2:H299","Politica!A1:E20","Alocacao!A1:H40","Transacoes!A2:I500","ParcelasMes!A5:B40","Evolucao!A5:F40","Ativos!A2:N30","Newsletter!A2:H300","Ajustes!A2:E1000"];
   const url="https://sheets.googleapis.com/v4/spreadsheets/"+sheetId()+"/values:batchGet?majorDimension=ROWS&"+ranges.map(r=>"ranges="+encodeURIComponent(r)).join("&");
   const r=await fetch(url,{headers:{Authorization:"Bearer "+token}});
   if(r.status===401){token=null;exp=0;try{sessionStorage.removeItem(K_TOK)}catch(e){}const e=new Error("auth");e.code=401;throw e}
@@ -142,6 +142,7 @@ async function fetchSheet(){
   const j=await r.json();return j.valueRanges.map(v=>v.values||[]);
 }
 
+const UI={p:0,sub:"s0",fat:""};let RAW=null;
 /* ===== Cálculo ===== */
 function build(raw){
   const [pos,pol,alo,tx,pm,evo,atv,nws,aj]=raw;
@@ -165,7 +166,12 @@ function build(raw){
   const liqRf=last.rows.filter(r=>r.f==="rf"&&/imediato/i.test(r.ativo)).reduce((s,r)=>s+r.val-r.ir-r.iof,0);
   /* transações */
   const ajm={};(aj||[]).forEach((r,i)=>{if(r[0])ajm[r[0]]={row:i+2,ap:String(r[1]||"").trim(),cat:String(r[2]||"").trim()}});
-  const t=[];tx.forEach(r=>{const d=dt(r[0]);if(!d||r[2]==null)return;const a=num(r[2]);const e0=String(r[1]||"").replace(/\*/g," "),c0=r[3]||"Outros",key=dkey(d)+"|"+String(r[1]||"").trim()+"|"+a.toFixed(2),o=ajm[key];t.push({d,key,est0:e0,c0,est:(o&&o.ap)||e0,a,c:(o&&o.cat)||c0,ed:!!(o&&(o.ap||o.cat)),ajrow:o?o.row:0,pa:num(r[4]),pt:num(r[5]),fut:num(r[7])})});
+  const tAll=[];tx.forEach(r=>{const d=dt(r[0]);if(!d||r[2]==null)return;const a=num(r[2]);const e0=String(r[1]||"").replace(/\*/g," "),c0=r[3]||"Outros",key=dkey(d)+"|"+String(r[1]||"").trim()+"|"+a.toFixed(2),o=ajm[key];tAll.push({fl:String(r[8]||"").trim(),d,key,est0:e0,c0,est:(o&&o.ap)||e0,a,c:(o&&o.cat)||c0,ed:!!(o&&(o.ap||o.cat)),ajrow:o?o.row:0,pa:num(r[4]),pt:num(r[5]),fut:num(r[7])})});
+  const MS=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],fk=l=>{const m=norm(l).match(/([a-z]{3})[a-z]*\/(\d{4})/);return m?+m[2]*12+MS.indexOf(m[1]):0};
+  const fats=[...new Set(tAll.map(x=>x.fl).filter(Boolean))].sort((a,b)=>fk(a)-fk(b));
+  tAll.forEach(x=>{if(!x.fl)x.fl=fats[fats.length-1]||""});
+  const fsel=fats.includes(UI.fat)?UI.fat:(fats[fats.length-1]||"");
+  const t=fsel?tAll.filter(x=>x.fl===fsel):tAll;
   const by={};t.forEach(x=>(by[x.c]=by[x.c]||[]).push(x));
   const tot={};Object.keys(by).forEach(c=>tot[c]=by[c].reduce((s,x)=>s+x.a,0));
   const fat=Object.values(tot).reduce((a,b)=>a+b,0);
@@ -180,7 +186,7 @@ function build(raw){
   const ativos=(atv||[]).filter(r=>r[0]).map(r=>{const val=num(r[8]),ap=(r[4]!==undefined&&String(r[4]).trim()!=="")?num(r[4]):null;return {nome:r[0],f:FK[norm(r[1])]||"rf",tk:r[2]||"",qtd:num(r[3]),ap,pm:ap&&num(r[3])?ap/num(r[3]):null,cot:(r[6]!==undefined&&String(r[6]).trim()!=="")?num(r[6]):null,val,res:ap===null?null:val-ap,base:(r[11]!==undefined&&String(r[11]).trim()!=="")?num(r[11]):null}});
   const nl=(nws||[]).map(r=>({d:dt(r[0]),o:num(r[1]),t:r[2]||"",res:r[3]||"",imp:r[4]||"",tk:r[5]||"",fo:r[6]||""})).filter(x=>x.d&&x.t);
   let news=[],newsDate=null;if(nl.length){newsDate=new Date(Math.max(...nl.map(x=>x.d.getTime())));news=nl.filter(x=>x.d.getTime()===newsDate.getTime()).sort((a,b)=>a.o-b.o)}
-  return {news,newsDate,ativos,cur,T,R,liqEst,P,apto,imv,liqRf,lastDate:last.d,rows:last.rows,t,by,tot,fat,parc,fut,dmin,dmax,days,sched,aportes,totDate};
+  return {fats,fsel,news,newsDate,ativos,cur,T,R,liqEst,P,apto,imv,liqRf,lastDate:last.d,rows:last.rows,t,by,tot,fat,parc,fut,dmin,dmax,days,sched,aportes,totDate};
 }
 
 function alerts(D){
@@ -264,7 +270,8 @@ function render(D){
    +'<div class="qa"><button data-go="1"><i>💳</i>Gastos</button><button data-go="2"><i>📈</i>Investir</button><button data-go="3"><i>🔔</i>Avisos</button><button id="q-upd"><i>☁️</i>Atualizar</button></div>'
    +newsCard(D)+'<h2>Atenção agora <a data-go="3">Ver todos</a></h2>'+AL.slice(0,2).map(alCard).join("")+nextCard(D)+'<h2>Últimas compras <a data-go="1">Ver gastos</a></h2><div class="card">'+recent+'</div></section>';
   const allCats=[...new Set(D.t.map(x=>x.c0).concat(Object.keys(D.tot)))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  const P1='<section id="p1"><div class="seg"><button class="on" data-sub="s0">Categorias</button><button data-sub="s1">Parcelas</button><button data-sub="s2">Todas</button></div><div class="sub2 on" id="s0"><div class="card"><div class="mut">Gasto no período</div><div class="big">'+br(D.fat)+'</div><div class="mut">Toque numa categoria para ver as compras</div></div><div class="card">'+catlist+'</div></div><div class="sub2" id="s1"><div class="card"><div class="mut">Ainda a pagar em parcelas</div><div class="big">'+br(D.fut)+'</div><div class="mut">Já contratado, sem contar novas compras</div></div><div class="card"><div class="mut" style="margin-bottom:8px">Parcelas por fatura</div><div class="cols">'+cols+'</div></div></div><div class="sub2" id="s2"><div class="card"><input type="text" id="fq" class="fld" placeholder="Buscar compra…" autocomplete="off"><select id="fc" class="fld"><option value="">Todas as categorias</option>'+allCats.map(c=>'<option>'+esc(c)+'</option>').join("")+'</select><div class="mut" id="fs"></div></div><div class="card" id="fl"></div><div class="mut" style="margin:0 4px 10px">Toque numa compra para renomear ou mudar a categoria. A edição fica na aba Ajustes e vale também para as próximas faturas.</div></div></section>';
+  const fsb=D.fats.length>1?'<select class="fld" id="fsel">'+D.fats.map(f=>'<option value="'+esc(f)+'"'+(f===D.fsel?" selected":"")+'>'+esc(f)+(f===D.fats[D.fats.length-1]?" (mais recente)":"")+'</option>').join("")+'</select>':"";
+  const P1='<section id="p1">'+fsb+'<div class="seg"><button class="on" data-sub="s0">Categorias</button><button data-sub="s1">Parcelas</button><button data-sub="s2">Todas</button></div><div class="sub2 on" id="s0"><div class="card"><div class="mut">Gasto no período</div><div class="big">'+br(D.fat)+'</div><div class="mut">Toque numa categoria para ver as compras</div></div><div class="card">'+catlist+'</div></div><div class="sub2" id="s1"><div class="card"><div class="mut">Ainda a pagar em parcelas</div><div class="big">'+br(D.fut)+'</div><div class="mut">Já contratado, sem contar novas compras</div></div><div class="card"><div class="mut" style="margin-bottom:8px">Parcelas por fatura</div><div class="cols">'+cols+'</div></div></div><div class="sub2" id="s2"><div class="card"><input type="text" id="fq" class="fld" placeholder="Buscar compra…" autocomplete="off"><select id="fc" class="fld"><option value="">Todas as categorias</option>'+allCats.map(c=>'<option>'+esc(c)+'</option>').join("")+'</select><div class="mut" id="fs"></div></div><div class="card" id="fl"></div><div class="mut" style="margin:0 4px 10px">Toque numa compra para renomear ou mudar a categoria. A edição fica na aba Ajustes e vale também para as próximas faturas.</div></div></section>';
   const mk=D.lastDate.getMonth(),yk=D.lastDate.getFullYear();let rm=0,rn=0,rs=null,pv=0;
   D.totDate.forEach((x,i)=>{const p=i?D.totDate[i-1]:null,ap=D.aportes[x.k];if(p&&ap!==undefined&&x.d.getMonth()===mk&&x.d.getFullYear()===yk){rm+=x.tot-p.tot-ap;rn++;if(rs===null){rs=p.d;pv=p.tot}}});
   const sgn=v=>(v>=0?"+":"−")+br(Math.abs(v),2);
@@ -283,7 +290,6 @@ function render(D){
 }
 
 function reb(D,A,inc){const {cur,P}=D,T=KEYS.reduce((s,k)=>s+cur[k],0)+A,el=["rf","ac","intl"].concat(inc?["fii"]:[]),g={};let sg=0;el.forEach(k=>{g[k]=Math.max(0,(P.tg[k]||0)*T-cur[k]);sg+=g[k]});const o={rf:0,ac:0,intl:0,fii:0,cri:0};if(sg>=A){el.forEach(k=>o[k]=sg?A*g[k]/sg:0)}else{el.forEach(k=>o[k]=g[k]);o.rf+=A-sg}return o}
-const UI={p:0,sub:"s0"};
 function wire(D){
   const go=i=>{UI.p=+i;document.querySelectorAll(".pages>section,nav button").forEach(e=>e.classList.remove("on"));$("#p"+i).classList.add("on");$('nav button[data-go="'+i+'"]').classList.add("on");scrollTo(0,0)};
   document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
@@ -295,6 +301,7 @@ function wire(D){
     h+='<div class="lbn">Risco depois</div><div class="v">'+risk(r).toFixed(0)+'%</div><div class="v">'+risk(p).toFixed(0)+'%</div>';$("#sr").innerHTML=h;
     $("#sx").textContent="Rebalancear: só frentes abaixo do alvo recebem dinheiro, sobra vai para a caixinha. Padrão: divisão fixa 70/14/12/4/0 da política (seção 5)."};
   $("#ar").oninput=run;$("#af").onchange=run;run();
+  const fs=$("#fsel");if(fs)fs.onchange=()=>{UI.fat=fs.value;UI.p=1;render(build(RAW))};
   list(D);$("#fq").oninput=()=>list(D);$("#fc").onchange=()=>list(D);
   if(UI.p){go(UI.p);if(UI.p===1&&UI.sub!=="s0"){const b=document.querySelector('[data-sub="'+UI.sub+'"]');if(b)b.click()}}
 }
@@ -335,7 +342,7 @@ async function boot(){
     if(!sheetId()){showGate("");return}
     if(!(token&&exp>Date.now())){showGate("");return}
     showGate("Carregando seus dados…");
-    const raw=await fetchSheet();
+    const raw=await fetchSheet();RAW=raw;
     const D=build(raw);
     $("#gate").classList.add("hide");$("#app").classList.remove("hide");$("#nav").classList.remove("hide");
     render(D);
